@@ -1,0 +1,23 @@
+name: NoXray
+version: '${project.version}'
+main: com.says.noxray.NoXrayPlugin
+api-version: '1.13'
+folia-supported: true
+authors: [says]
+description: 未露出的矿物在客户端显示为石头/地狱岩，支持 Minecraft 1.8+ 与 Folia。
+website: https://github.com/says/NoXray
+
+commands:
+  noxray:
+    aliases: [nx]
+    description: 查看状态、重载配置、刷新反矿透数据
+    usage: /noxray help
+    permission: noxray.admin
+
+permissions:
+  noxray.admin:
+    description: 允许使用 /noxray 管理命令
+    default: op
+  noxray.bypass:
+    description: 不隐藏该玩家看到的矿物（管理员透视/调试用）
+    default: false

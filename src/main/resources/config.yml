@@ -1,0 +1,90 @@
+# NoXray —— 未露出的矿物对客户端显示为石头 / 地狱岩
+#
+# 原理：
+#   服务端方块不会被修改。插件只向每个客户端发送“假方块”数据包：
+#   六个面都被遮住的矿物显示为替换方块，任何一面接触空气/水/玻璃等
+#   可透视方块时，恢复显示真实矿物。
+#
+# 修改配置后执行 /noxray reload 生效。
+
+# 总开关
+enabled: true
+
+# 只在下列世界启用；留空 [] 表示所有世界。
+# 主世界使用 materials.overworld + replace.overworld，
+# 下界使用 materials.nether + replace.nether，
+# 末地使用 materials.end + replace.end。
+worlds: []
+
+# 向玩家周围多少个区块发送假方块（以玩家所在区块为中心的方形半径）。
+# 越大越安全，但进入服务器/传送时发送的方块更新也越多。
+# Paper/Folia 的“玩家收到区块”事件会覆盖完整客户端视距；
+# 1.8 ~ 1.12 没有该事件，建议把这里设为接近客户端视距（例如 6~8）。
+send-radius-chunks: 3
+
+# 周期性校准间隔（tick）。用于修复客户端重新加载区块后短暂显示真实矿物、
+# 以及爆炸/活塞等造成的客户端状态偏差。0 = 关闭周期校准。
+# 20 tick = 1 秒。Paper/Folia 使用批量包，可用 200~400；
+# 1.8 ~ 1.12 逐方块发送，建议 600~1200。
+refresh-interval-ticks: 600
+
+# 玩家加入/传送/重生后，延迟多少 tick 做第一次发送。
+# 给客户端留出接收区块数据的时间，避免假方块被随后到达的区块覆盖。
+join-delay-ticks: 20
+teleport-delay-ticks: 20
+
+# 收到“玩家收到区块”数据包（Paper/Folia 的 PlayerChunkLoadEvent）后，
+# 延迟多少 tick 补发该区块的假方块。一般 1~3 即可。
+chunk-send-delay-ticks: 2
+
+# 每个 tick 最多处理多少个区块的扫描/发送任务，避免进服瞬间卡顿。
+# 数值越小越平滑，但客户端看到真实矿物的时间窗口也越长。
+chunks-per-tick: 2
+
+# 方块被破坏/放置时，向周围多少格内的玩家同步相邻矿物的显示状态。
+update-radius-blocks: 128
+
+# 输出详细调试日志（排查兼容问题时打开）
+debug: false
+
+# 主世界 Y 低于此值的未露出矿物，替换为 replace.overworld-deepslate。
+# 默认 0 表示 Y=-1 及以下使用深板岩（1.17+ 才有深层世界）。
+# 1.16 及以下没有深板岩，会自动回退为 replace.overworld。
+deepslate-below-y: 0
+
+# 需要隐藏的矿物方块。旧版本不认识的材料名会被自动忽略，
+# 因此同一份配置可以跨 1.8 ~ 最新版使用。
+materials:
+  overworld:
+    - COAL_ORE
+    - DEEPSLATE_COAL_ORE
+    - IRON_ORE
+    - DEEPSLATE_IRON_ORE
+    - COPPER_ORE
+    - DEEPSLATE_COPPER_ORE
+    - GOLD_ORE
+    - DEEPSLATE_GOLD_ORE
+    - REDSTONE_ORE
+    - DEEPSLATE_REDSTONE_ORE
+    - LAPIS_ORE
+    - DEEPSLATE_LAPIS_ORE
+    - DIAMOND_ORE
+    - DEEPSLATE_DIAMOND_ORE
+    - EMERALD_ORE
+    - DEEPSLATE_EMERALD_ORE
+  nether:
+    # 1.8 ~ 1.12 叫 QUARTZ_ORE，1.13+ 叫 NETHER_QUARTZ_ORE
+    - NETHER_QUARTZ_ORE
+    - QUARTZ_ORE
+    - NETHER_GOLD_ORE
+    - ANCIENT_DEBRIS
+  end: []
+
+# 矿物未露出时，客户端看到的替换方块。
+replace:
+  # 主世界 Y >= deepslate-below-y
+  overworld: STONE
+  # 主世界 Y < deepslate-below-y（1.17+ 默认深板岩）
+  overworld-deepslate: DEEPSLATE
+  nether: NETHERRACK
+  end: STONE
