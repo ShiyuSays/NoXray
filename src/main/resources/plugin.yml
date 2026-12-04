@@ -5,7 +5,7 @@ api-version: '1.13'
 folia-supported: true
 authors: [says]
 description: 未露出的矿物在客户端显示为石头/地狱岩，支持 Minecraft 1.8+ 与 Folia。
-website: https://github.com/says/NoXray
+website: https://github.com/ShiyuSays/NoXray
 
 commands:
   noxray:
