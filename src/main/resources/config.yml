@@ -44,6 +44,14 @@ chunks-per-tick: 2
 # 方块被破坏/放置时，向周围多少格内的玩家同步相邻矿物的显示状态。
 update-radius-blocks: 128
 
+# 玩家只能看到以自身为中心、边长为此值的立方体内的矿物。
+# 64 = 约 64x64x64 格；0 = 不限制。
+# 矿物在立方体外时，即使已经露出也会被替换成石头/深板岩/地狱岩。
+ore-view-cube: 64
+
+# 下界只隐藏远古残骸；关闭后 materials.nether 中配置的其他矿物也会生效。
+nether-only-ancient-debris: true
+
 # 输出详细调试日志（排查兼容问题时打开）
 debug: false
 
@@ -73,10 +81,7 @@ materials:
     - EMERALD_ORE
     - DEEPSLATE_EMERALD_ORE
   nether:
-    # 1.8 ~ 1.12 叫 QUARTZ_ORE，1.13+ 叫 NETHER_QUARTZ_ORE
-    - NETHER_QUARTZ_ORE
-    - QUARTZ_ORE
-    - NETHER_GOLD_ORE
+    # 默认只隐藏远古残骸；nether-only-ancient-debris 会强制只保留这一项。
     - ANCIENT_DEBRIS
   end: []
 

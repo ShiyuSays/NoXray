@@ -8,7 +8,8 @@
 
 - **服务端不改方块**：挖矿、掉落、统计、红石等逻辑完全不受影响。
 - **按环境/高度替换**：主世界 Y≥0 → `STONE`，主世界 Y<0 → `DEEPSLATE`；下界 → `NETHERRACK`，末地默认不处理。1.16 及以下没有深板岩，自动回退为石头。
-- **露出即显示**：六面都被遮住才隐藏；挖开相邻方块后立即恢复显示。
+- **64×64×64 可视范围**：玩家只能看到自身周围边长 64 的立方体内的矿物；范围外即使矿物已经露出，也会被替换成石头/深板岩/地狱岩。
+- **露出即显示**：立方体内六面都被遮住才隐藏；挖开相邻方块后立即恢复显示。
 - **覆盖 1.8+**：同一份 jar 使用 Java 8 字节码；1.13+ 自动使用 `BlockData`，1.8~1.12 使用 `Material + data`。
 - **Folia 兼容**：区块扫描在区块所属区域线程执行，方块发送在玩家实体线程执行，不跨区域访问。
 - **Paper/Folia 批量发送**：存在 `sendMultiBlockChange` 时，一个区块的假方块合并成一个数据包；旧服务端自动退化为逐个发送。
@@ -31,12 +32,12 @@
 ### 实测环境
 
 - **Paper 1.8.8 / Java 8**：插件加载、区块扫描、未露出钻石矿 → `STONE:0`、露出后 → `DIAMOND_ORE:0` 均通过；1.8 没有负高度，深板岩规则自动不生效。
-- **Paper 1.20.6 / Java 21**：批量 `sendMultiBlockChange`、未露出/露出切换、Y<0 深板岩替换均通过。
+- **Paper 1.20.6 / Java 21**：批量 `sendMultiBlockChange`、未露出/露出切换、Y<0 深板岩替换均通过；64 格视距过滤和“下界仅远古残骸”配置已加入。
 - **Folia 26.3 / Java 25**：插件加载、区域线程扫描、`RegionScheduler` / `GlobalRegionScheduler` / `EntityScheduler` 调度路径均通过。
 
 ## 安装
 
-1. 将 `NoXray-1.0.0.jar` 放入服务端 `plugins/`。
+1. 将 `NoXray-1.1.0.jar` 放入服务端 `plugins/`。
 2. 启动服务器，生成 `plugins/NoXray/config.yml`。
 3. 按需修改配置后执行 `/noxray reload`，或重启服务器。
 
@@ -82,6 +83,12 @@ chunks-per-tick: 2
 # 方块变化时向周围多少格同步
 update-radius-blocks: 128
 
+# 玩家可见矿物立方体边长；0 = 不限制
+ore-view-cube: 64
+
+# 下界只让远古残骸生效
+nether-only-ancient-debris: true
+
 debug: false
 
 # 主世界 Y 低于此值时使用 replace.overworld-deepslate
@@ -93,8 +100,6 @@ materials:
     - DEEPSLATE_COAL_ORE
     # ...
   nether:
-    - NETHER_QUARTZ_ORE
-    - NETHER_GOLD_ORE
     - ANCIENT_DEBRIS
   end: []
 
@@ -107,7 +112,11 @@ replace:
 
 `deepslate-below-y: 0` 表示主世界 **Y < 0**（即 Y=-1、-2……）的未露出矿物替换为深板岩。1.17 以下的服务器没有深板岩，会自动使用 `replace.overworld` 的石头。
 
-旧版本不认识的材料名（例如 1.8 的 `DEEPSLATE_DIAMOND_ORE`）会被自动忽略，因此配置可以跨版本共用。1.8~1.12 的下界石英矿叫 `QUARTZ_ORE`，配置中同时保留新旧两个名字即可。
+`ore-view-cube: 64` 表示玩家只能看到以自身为中心、约 64×64×64 格范围内的矿物；范围外就算是洞穴里已经露出的矿物也会被隐藏。玩家跨区块时插件会刷新这个范围，周期任务也会校准。
+
+`nether-only-ancient-debris: true` 会强制下界只保留 `ANCIENT_DEBRIS`；即使 `materials.nether` 里还写了石英矿或下界金矿，也不会隐藏它们。1.16 以下没有远古残骸时，下界不会隐藏任何矿物。
+
+旧版本不认识的材料名（例如 1.8 的 `DEEPSLATE_DIAMOND_ORE`）会被自动忽略，因此配置可以跨版本共用。
 
 ## 工作原理
 
@@ -144,7 +153,7 @@ replace:
 mvn -DskipTests package
 ```
 
-产物：`target/NoXray-1.0.0.jar`。
+产物：`target/NoXray-1.1.0.jar`。
 
 本项目使用 Spigot API 1.16.5 编译，但只直接调用 1.8 就存在的接口；`BlockData`、Folia 调度器、Paper 玩家区块事件、1.17+ 世界高度均通过运行时探测或独立适配类加载。
 

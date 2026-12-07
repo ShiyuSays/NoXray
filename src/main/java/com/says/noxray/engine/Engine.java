@@ -144,10 +144,46 @@ public final class Engine {
         if (player == null || to == null) {
             return;
         }
-        if (from == null || from.getWorld() != to.getWorld()
+        boolean chunkChanged = from == null || from.getWorld() != to.getWorld()
                 || (from.getBlockX() >> 4) != (to.getBlockX() >> 4)
-                || (from.getBlockZ() >> 4) != (to.getBlockZ() >> 4)) {
+                || (from.getBlockZ() >> 4) != (to.getBlockZ() >> 4);
+        boolean movedFar = from != null && from.getWorld() == to.getWorld()
+                && from.distanceSquared(to) >= 256.0;
+        if (chunkChanged || movedFar) {
             sessions.update(player, to.getBlockX() >> 4, to.getBlockZ() >> 4);
+            if (settings.oreViewCube > 0) {
+                refreshViewAround(player);
+            }
+        }
+    }
+
+    /** 玩家跨区块时刷新 32x32 可视范围，避免走近后仍看不到之前的矿物。 */
+    private void refreshViewAround(Player player) {
+        Settings s = settings;
+        if (!s.enabled || s.oreViewCube <= 0 || !player.isOnline()) {
+            return;
+        }
+        World world = player.getWorld();
+        if (!s.isWorldEnabled(world)) {
+            return;
+        }
+        int half = Math.max(8, s.oreViewCube / 2);
+        int radiusChunks = Math.max(1, (half + 15) >> 4);
+        Location location = player.getLocation();
+        int baseX = location.getBlockX() >> 4;
+        int baseZ = location.getBlockZ() >> 4;
+        int perTick = Math.max(1, s.chunksPerTick);
+        int index = 0;
+        for (int dx = -radiusChunks; dx <= radiusChunks; dx++) {
+            for (int dz = -radiusChunks; dz <= radiusChunks; dz++) {
+                int chunkX = baseX + dx;
+                int chunkZ = baseZ + dz;
+                long delay = index / perTick;
+                index++;
+                scheduling.atChunkLater(world, chunkX, chunkZ, delay,
+                        () -> publishChunk(world, chunkX, chunkZ,
+                                Collections.singletonList(player), true));
+            }
         }
     }
 
@@ -432,16 +468,17 @@ public final class Engine {
 
             boolean exposed = Exposure.isExposed(world, chunk, x, y, z,
                     bounds.min, bounds.max);
+            Material replacement = s.replacementFor(world, y);
+            Object fakeData = fakeDataByMaterial.get(replacement);
+            if (fakeData == null) {
+                fakeData = visuals.fakeData(replacement);
+                fakeDataByMaterial.put(replacement, fakeData);
+            }
             if (!exposed) {
-                Material replacement = s.replacementFor(world, y);
-                Object fakeData = fakeDataByMaterial.get(replacement);
-                if (fakeData == null) {
-                    fakeData = visuals.fakeData(replacement);
-                    fakeDataByMaterial.put(replacement, fakeData);
-                }
                 updates.add(new BlockUpdate(x, y, z, replacement, fakeData, true));
-            } else if (reconcile) {
-                updates.add(new BlockUpdate(x, y, z, type, visuals.capture(block), false));
+            } else if (reconcile || s.oreViewCube > 0) {
+                updates.add(new BlockUpdate(x, y, z, type, visuals.capture(block), false,
+                        replacement, fakeData));
             }
         }
 
@@ -554,15 +591,16 @@ public final class Engine {
             }
             boolean exposed = Exposure.isExposed(world, blockChunk, nx, ny, nz,
                     bounds.min, bounds.max);
+            Material replacement = s.replacementFor(world, ny);
+            Object fakeData = fakeDataByMaterial.get(replacement);
+            if (fakeData == null) {
+                fakeData = visuals.fakeData(replacement);
+                fakeDataByMaterial.put(replacement, fakeData);
+            }
             if (exposed) {
-                updates.add(new BlockUpdate(nx, ny, nz, type, visuals.capture(block), false));
+                updates.add(new BlockUpdate(nx, ny, nz, type, visuals.capture(block), false,
+                        replacement, fakeData));
             } else {
-                Material replacement = s.replacementFor(world, ny);
-                Object fakeData = fakeDataByMaterial.get(replacement);
-                if (fakeData == null) {
-                    fakeData = visuals.fakeData(replacement);
-                    fakeDataByMaterial.put(replacement, fakeData);
-                }
                 updates.add(new BlockUpdate(nx, ny, nz, replacement, fakeData, true));
             }
         }
@@ -593,8 +631,8 @@ public final class Engine {
         if (!world.equals(player.getWorld())) {
             return;
         }
+        Location location = player.getLocation();
         if (maxDistance > 0) {
-            Location location = player.getLocation();
             double dx = location.getX() - centerX;
             double dz = location.getZ() - centerZ;
             if (dx * dx + dz * dz > maxDistance * maxDistance) {
@@ -602,12 +640,25 @@ public final class Engine {
             }
         }
 
+        Settings snapshot = settings;
+        int viewCube = snapshot.oreViewCube;
         boolean bypass = player.hasPermission(Settings.BYPASS_PERMISSION);
         List<BlockUpdate> toSend = updates;
-        if (bypass) {
+        if (bypass || viewCube > 0) {
             toSend = new ArrayList<>(updates.size());
             for (BlockUpdate update : updates) {
-                if (!update.fake) {
+                if (bypass) {
+                    if (!update.fake) {
+                        toSend.add(update);
+                    }
+                    continue;
+                }
+                if (!update.fake && viewCube > 0
+                        && !withinViewCube(location, update, viewCube)
+                        && update.concealedMaterial != null) {
+                    toSend.add(new BlockUpdate(update.x, update.y, update.z,
+                            update.concealedMaterial, update.concealedData, true));
+                } else {
                     toSend.add(update);
                 }
             }
@@ -639,6 +690,13 @@ public final class Engine {
                         "发送客户端方块失败（后续同类错误不再刷屏）", t);
             }
         }
+    }
+
+    private static boolean withinViewCube(Location player, BlockUpdate update, int cube) {
+        double half = cube / 2.0;
+        return Math.abs(update.x + 0.5 - player.getX()) <= half
+                && Math.abs(update.y + 0.5 - player.getY()) <= half
+                && Math.abs(update.z + 0.5 - player.getZ()) <= half;
     }
 
     private OreChunk scan(World world, Chunk chunk, Set<Material> hidden,

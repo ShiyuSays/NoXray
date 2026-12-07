@@ -30,7 +30,9 @@ public final class Settings {
     public final int chunkSendDelayTicks;
     public final int chunksPerTick;
     public final int updateRadiusBlocks;
+    public final int oreViewCube;
     public final int deepslateBelowY;
+    public final boolean netherOnlyAncientDebris;
     public final boolean debug;
 
     private final Map<World.Environment, Set<Material>> hidden;
@@ -40,7 +42,8 @@ public final class Settings {
     private Settings(boolean enabled, Set<String> worlds, int sendRadiusChunks,
                      int refreshIntervalTicks, int joinDelayTicks, int teleportDelayTicks,
                      int chunkSendDelayTicks, int chunksPerTick, int updateRadiusBlocks,
-                     int deepslateBelowY, Material deepslateMaterial, boolean debug,
+                     int oreViewCube, int deepslateBelowY, Material deepslateMaterial,
+                     boolean netherOnlyAncientDebris, boolean debug,
                      Map<World.Environment, Set<Material>> hidden,
                      Map<World.Environment, Material> replacements) {
         this.enabled = enabled;
@@ -52,8 +55,10 @@ public final class Settings {
         this.chunkSendDelayTicks = chunkSendDelayTicks;
         this.chunksPerTick = chunksPerTick;
         this.updateRadiusBlocks = updateRadiusBlocks;
+        this.oreViewCube = oreViewCube;
         this.deepslateBelowY = deepslateBelowY;
         this.deepslateMaterial = deepslateMaterial;
+        this.netherOnlyAncientDebris = netherOnlyAncientDebris;
         this.debug = debug;
         this.hidden = hidden;
         this.replacements = replacements;
@@ -75,7 +80,9 @@ public final class Settings {
         int chunkDelay = clamp(config.getInt("chunk-send-delay-ticks", 2), 0, 100);
         int chunksPerTick = clamp(config.getInt("chunks-per-tick", 2), 1, 64);
         int updateRadius = clamp(config.getInt("update-radius-blocks", 128), 16, 512);
+        int oreViewCube = clamp(config.getInt("ore-view-cube", 64), 0, 256);
         int deepslateBelowY = config.getInt("deepslate-below-y", 0);
+        boolean netherOnlyAncient = config.getBoolean("nether-only-ancient-debris", true);
         boolean debug = config.getBoolean("debug", false);
 
         Map<World.Environment, Set<Material>> hidden = new EnumMap<>(World.Environment.class);
@@ -87,6 +94,19 @@ public final class Settings {
                 defaultNether(), hidden, debug, logger);
         int endCount = loadHidden(config, "end", World.Environment.THE_END,
                 Collections.<String>emptyList(), hidden, debug, logger);
+
+        if (netherOnlyAncient) {
+            Set<Material> nether = hidden.get(World.Environment.NETHER);
+            if (nether != null) {
+                Material ancient = Material.matchMaterial("ANCIENT_DEBRIS");
+                if (ancient == null) {
+                    nether.clear();
+                } else {
+                    nether.retainAll(Collections.singleton(ancient));
+                }
+                netherCount = nether.size();
+            }
+        }
 
         Material overworldReplace = loadReplacement(config, "overworld", Material.STONE,
                 World.Environment.NORMAL, hidden, logger);
@@ -112,13 +132,21 @@ public final class Settings {
                 ? "，Y<" + deepslateBelowY + " 替换为 " + deepslate.name() : "")
                 + "），下界 " + netherCount + " 种（替换为 "
                 + netherReplace.name() + "），末地 " + endCount + " 种");
+        if (netherOnlyAncient) {
+            logger.info("下界仅远古残骸生效，其他下界矿物不会隐藏");
+        }
+        if (oreViewCube > 0) {
+            logger.info("玩家可见矿物范围：" + oreViewCube + "x" + oreViewCube + "x"
+                    + oreViewCube + " 方块");
+        }
         if (debug) {
             logger.info("调试模式已开启");
         }
 
         return new Settings(enabled, Collections.unmodifiableSet(worlds), radius, refresh,
                 joinDelay, teleportDelay, chunkDelay, chunksPerTick, updateRadius,
-                deepslateBelowY, deepslate, debug, hidden, replacements);
+                oreViewCube, deepslateBelowY, deepslate, netherOnlyAncient, debug,
+                hidden, replacements);
     }
 
     private static Material loadDeepslateReplacement(FileConfiguration config,
@@ -228,8 +256,7 @@ public final class Settings {
 
     private static List<String> defaultNether() {
         List<String> list = new ArrayList<>();
-        Collections.addAll(list, "NETHER_QUARTZ_ORE", "QUARTZ_ORE",
-                "NETHER_GOLD_ORE", "ANCIENT_DEBRIS");
+        Collections.addAll(list, "ANCIENT_DEBRIS");
         return list;
     }
 
@@ -285,6 +312,7 @@ public final class Settings {
         builder.append("enabled=").append(enabled)
                 .append(", worlds=").append(worlds.isEmpty() ? "ALL" : worlds)
                 .append(", radius=").append(sendRadiusChunks)
+                .append(", viewCube=").append(oreViewCube)
                 .append(", refresh=").append(refreshIntervalTicks)
                 .append("t, ores=").append(hiddenCount())
                 .append(deepslateMaterial == null ? ""
